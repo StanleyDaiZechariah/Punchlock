@@ -1,13 +1,10 @@
 import { ref, computed, watch } from 'vue'
 
 const STORAGE_KEY = 'punch-records-v3'
-
-// 全局单例状态，方便组件间共享
 const records = ref([])
 const calendarYear = ref(new Date().getFullYear())
 const calendarMonth = ref(new Date().getMonth() + 1)
 
-// --- 工具函数 ---
 function getTodayStr() {
     const d = new Date()
     const y = d.getFullYear()
@@ -32,7 +29,6 @@ function getDateStr(y, m, d) {
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
-// --- 数据持久化 ---
 function loadRecords() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY)
@@ -49,12 +45,9 @@ function saveRecords() {
 
 watch(records, saveRecords, { deep: true })
 
-// --- 计算属性 ---
 const punchedSet = computed(() => new Set(records.value.map(r => r.date)))
-
 const todayStr = computed(() => getTodayStr())
 const isTodayPunched = computed(() => punchedSet.value.has(todayStr.value))
-
 const totalDays = computed(() => punchedSet.value.size)
 
 const currentStreak = computed(() => {
@@ -84,7 +77,6 @@ const monthDays = computed(() => {
     return count
 })
 
-// --- 日历生成 (无年份限制，自然支持8年后) ---
 const calendarCells = computed(() => {
     const year = calendarYear.value
     const month = calendarMonth.value
@@ -94,7 +86,6 @@ const calendarCells = computed(() => {
     const daysInPrev = new Date(year, month - 1, 0).getDate()
 
     const cells = []
-    // 上月尾巴
     const prevMonth = month === 1 ? 12 : month - 1
     const prevYear = month === 1 ? year - 1 : year
     for (let i = startDayOfWeek - 1; i >= 0; i--) {
@@ -102,12 +93,10 @@ const calendarCells = computed(() => {
         const ds = getDateStr(prevYear, prevMonth, day)
         cells.push({ day, dateStr: ds, isCurrentMonth: false, isToday: ds === todayStr.value, isPunched: punchedSet.value.has(ds) })
     }
-    // 当月
     for (let d = 1; d <= daysInMonth; d++) {
         const ds = getDateStr(year, month, d)
         cells.push({ day: d, dateStr: ds, isCurrentMonth: true, isToday: ds === todayStr.value, isPunched: punchedSet.value.has(ds) })
     }
-    // 下月填充至42格
     const remaining = 42 - cells.length
     const nextMonth = month === 12 ? 1 : month + 1
     const nextYear = month === 12 ? year + 1 : year
@@ -118,10 +107,16 @@ const calendarCells = computed(() => {
     return cells
 })
 
-// --- 操作方法 ---
-function addPunch(note) {
-    const now = Date.now()
-    records.value.unshift({ date: todayStr.value, timestamp: now, note: note.trim() })
+// ========== 改动重点：addPunch 接受日期参数 ==========
+function addPunch(note, dateStr = null) {
+    const targetDate = dateStr || getTodayStr()
+    // 避免重复添加（防御）
+    if (records.value.some(r => r.date === targetDate)) return
+    records.value.unshift({
+        date: targetDate,
+        timestamp: Date.now(),
+        note: note.trim()
+    })
 }
 
 function removeRecord(dateStr) {
@@ -153,9 +148,7 @@ function goToToday() {
     calendarMonth.value = now.getMonth() + 1
 }
 
-// 导出
 export function usePunchRecords() {
-    // 初始化加载
     if (records.value.length === 0) loadRecords()
 
     return {

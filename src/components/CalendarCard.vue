@@ -24,7 +24,8 @@
         :class="['cell', {
           'other-month': !cell.isCurrentMonth,
           'today': cell.isToday,
-          'punched': cell.isPunched
+          'punched': cell.isPunched,
+          'future': cell.isFuture
         }]"
         :title="cell.dateStr"
         @click="handleCellClick(cell)"
@@ -39,7 +40,6 @@
 import { inject, computed } from 'vue'
 
 const punch = inject('punchState')
-
 const {
   calendarYear,
   calendarMonth,
@@ -48,11 +48,18 @@ const {
   nextMonth,
   goToToday,
   removeRecord,
-  todayStr,
-  isTodayPunched
+  addPunch,
+  todayStr
 } = punch
 
-const cells = computed(() => calendarCells.value)
+const cells = computed(() => {
+  // 为每个单元格添加 isFuture 标记（未来日期不能补打卡）
+  const today = todayStr.value
+  return calendarCells.value.map(cell => ({
+    ...cell,
+    isFuture: cell.dateStr > today
+  }))
+})
 
 const isCurrentMonth = computed(() => {
   const now = new Date()
@@ -63,9 +70,16 @@ const isCurrentMonth = computed(() => {
 const emit = defineEmits(['punch'])
 
 function handleCellClick(cell) {
+  // 非当前月且非今天，不响应（因为不能跨月补打卡，但今天可能在上月尾巴？实际上今天必在当前月，所以安全）
   if (!cell.isCurrentMonth && !cell.isToday) return
 
-  // 已打卡的日期 → 删除确认
+  // 未来日期：不允许补打卡
+  if (cell.isFuture) {
+    alert('不能提前打卡未来日期哦！')
+    return
+  }
+
+  // 已打卡 → 删除确认
   if (cell.isPunched) {
     const msg = cell.isToday
       ? '确定要取消今天的打卡记录吗？'
@@ -81,14 +95,28 @@ function handleCellClick(cell) {
     return
   }
 
-  // 未打卡且是今天 → 触发打卡（通过父组件）
+  // 未打卡，且是今天 → 触发正常的打卡流程（带粒子效果）
   if (cell.isToday) {
     emit('punch')
+    return
+  }
+
+  // ========== 补打卡核心逻辑：过去日期未打卡 ==========
+  const note = window.prompt(`为 ${cell.dateStr} 补打卡，可输入一句备注：`, '')
+  // 用户点击取消（null）则不操作；点击确定（空字符串或文字）则补打卡
+  if (note !== null) {
+    addPunch(note, cell.dateStr)
+    window.dispatchEvent(
+      new CustomEvent('show-toast', {
+        detail: { msg: `已为 ${cell.dateStr} 补打卡成功 ✅`, type: 'success' }
+      })
+    )
   }
 }
 </script>
 
 <style scoped>
+/* 原有样式不变，增加 .future 样式可选 */
 .calendar-card {
   background: var(--card-bg);
   border-radius: var(--radius);
@@ -200,5 +228,10 @@ function handleCellClick(cell) {
   background: #fff;
   bottom: 2px;
   width: 4px; height: 4px;
+}
+/* 未来日期样式：稍浅颜色，暗示不可操作 */
+.cell.future {
+  color: #adb5bd;
+  cursor: not-allowed;
 }
 </style>
